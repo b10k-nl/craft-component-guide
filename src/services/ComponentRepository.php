@@ -8,6 +8,7 @@ use b10k\componentguide\models\Settings;
 use b10k\componentguide\models\StoryDefinition;
 use b10k\componentguide\Plugin;
 use Craft;
+use craft\fields\Matrix;
 use yii\base\Component;
 use yii\caching\TagDependency;
 
@@ -158,6 +159,51 @@ class ComponentRepository extends Component
     }
 
     /**
+     * Number of block templates found by name alone (no story, no marker) —
+     * see ComponentScanner::discoverBlocks().
+     */
+    public function foundOnSiteCount(): int
+    {
+        return count(array_filter(
+            $this->getAll(),
+            static fn(ComponentDefinition $c) => $c->foundOnSite,
+        ));
+    }
+
+    /**
+     * Match keys of the entry types the site's Matrix fields accept: the names
+     * a block template can carry. Sorted, so the cache key does not change
+     * with the order Craft happens to return fields in.
+     *
+     * Never fatal: without a database (a console command, a broken install)
+     * the guide is simply what the folders say.
+     *
+     * @return string[]
+     */
+    private function blockTypeKeys(): array
+    {
+        try {
+            $keys = [];
+            foreach (Craft::$app->getFields()->getAllFields() as $field) {
+                if (!$field instanceof Matrix) {
+                    continue;
+                }
+                foreach ($field->getEntryTypes() as $entryType) {
+                    $keys[GalleryMatcher::matchKey((string)$entryType->handle)] = true;
+                }
+            }
+        } catch (\Throwable $e) {
+            Craft::warning('Component Guide could not read the Matrix fields: ' . $e->getMessage(), 'component-guide');
+            return [];
+        }
+
+        $keys = array_keys($keys);
+        sort($keys);
+
+        return $keys;
+    }
+
+    /**
      * Number of story-less components discovered through marker files.
      */
     public function undocumentedCount(): int
@@ -201,15 +247,17 @@ class ComponentRepository extends Component
 
         $result = null;
         $cacheKey = null;
+        $blockKeys = $this->blockTypeKeys();
 
         if ($settings->enableScanCache) {
-            $fingerprint = $this->scanner->fingerprint($templatesRoot, $settings->componentPath, $suffixes);
+            $fingerprint = $this->scanner->fingerprint($templatesRoot, $settings->componentPath, $suffixes, $blockKeys);
             $cacheKey = self::CACHE_KEY_PREFIX . md5(json_encode([
                 $this->schemaFingerprint(),
                 $templatesRoot,
                 $settings->componentPath,
                 $suffixes,
                 $fingerprint,
+                $blockKeys,
             ]));
 
             $cached = Craft::$app->getCache()->get($cacheKey);
@@ -219,7 +267,7 @@ class ComponentRepository extends Component
         }
 
         if ($result === null) {
-            $result = $this->scanner->scan($templatesRoot, $settings->componentPath, $suffixes);
+            $result = $this->scanner->scan($templatesRoot, $settings->componentPath, $suffixes, $blockKeys);
 
             if ($cacheKey !== null) {
                 $this->cacheResult($cacheKey, $result);

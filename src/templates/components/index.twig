@@ -139,19 +139,32 @@
 
     {% if componentCount == 0 %}
         {% set scanRoot = 'templates/' ~ (settings.componentPath ? settings.componentPath ~ '/' : '') %}
+        {% set agentPrompt = 'Read vendor/b10k/craft-component-guide/AGENT-SETUP.md and follow it for this project.' %}
         <div class="cg-onboarding">
-            <h2 class="cg-onboarding__title">{{ "No components yet — here's how to add them"|t('component-guide') }}</h2>
+            <h2 class="cg-onboarding__title">{{ "No blocks found yet"|t('component-guide') }}</h2>
             <p class="light">
-                {{ "The guide discovers components inside {path} — nothing is registered by hand."|t('component-guide', {
+                {{ "The guide lists the Twig templates in {path} that carry the name of a Matrix block type (hero.twig for “hero”), and the folders you mark. Nothing here yet — so one of these:"|t('component-guide', {
                     path: '<code>' ~ scanRoot ~ '</code>',
                 })|raw }}
             </p>
 
             <ol class="cg-onboarding__steps">
                 <li>
-                    <strong>{{ "Fastest: list what you already have."|t('component-guide') }}</strong>
+                    <strong>{{ "Fastest: give {file} to your coding agent."|t('component-guide', { file: '<code>AGENT-SETUP.md</code>' })|raw }}</strong>
                     <p class="light">
-                        {{ "Drop a marker file into the folder your components or page-builder blocks live in — every Twig template in it (and its subfolders) shows up straight away, no story files needed."|t('component-guide') }}
+                        {{ "It ships with this plugin. The agent finds your block templates, writes a story for each — the content it is previewed with — and leaves them as drafts for you to review here."|t('component-guide') }}
+                    </p>
+                    <div class="cg-prompt">
+                        <code class="cg-prompt__text">{{ agentPrompt }}</code>
+                        <button type="button" class="btn small" data-icon="clipboard"
+                                data-cg-copy-text="{{ agentPrompt }}"
+                                data-label-done="{{ "Copied"|t('component-guide') }}">{{ "Copy prompt"|t('component-guide') }}</button>
+                    </div>
+                </li>
+                <li>
+                    <strong>{{ "Or list a folder yourself."|t('component-guide') }}</strong>
+                    <p class="light">
+                        {{ "Put a marker file in the folder your components or blocks live in — every Twig template in it shows up straight away, each with an “Add story” button."|t('component-guide') }}
                     </p>
                     <div class="cg-code">{{ scanRoot }}&lt;your-blocks-folder&gt;/{{ markerFiles|first }}</div>
                     <p class="light cg-onboarding__hint">
@@ -159,28 +172,6 @@
                             names: markerFiles|join(', '),
                         }) }}
                     </p>
-                </li>
-                <li>
-                    <strong>{{ "Then: add a story — previews here, a gallery card there."|t('component-guide') }}</strong>
-                    <p class="light">
-                        {{ "A story file next to a template defines the props to render it with. Listed components get an “Add story” button that writes a first draft for you."|t('component-guide') }}
-                    </p>
-                    <p class="light cg-onboarding__hint">
-                        {{ "Where the template's name matches a Matrix entry type handle, that same story gives editors a card in the blocks gallery — a real preview they click to add, prefilled with the story's content."|t('component-guide') }}
-                    </p>
-                    {# A library that already exists is the normal case, and doing it
-                       a button at a time is the wrong shape for it. The recipe ships
-                       in the package, so this is a path, not a promise. #}
-                    <p class="light cg-onboarding__hint">
-                        {{ "For a folder that already has dozens of templates: {file} in this plugin is a recipe any coding agent can follow to draft them all in one pass, for you to review here."|t('component-guide', {
-                            file: '<code>AGENT-SETUP.md</code>',
-                        })|raw }}
-                    </p>
-                    <div class="cg-code">Read AGENT-SETUP.md in vendor/b10k/craft-component-guide and follow it.</div>
-                    {# Flush-left on purpose: .cg-code is pre-wrap, so template
-                       indentation would show up in the output. #}
-                    <div class="cg-code">hero.twig
-hero{{ settings.twigStorySuffix() }}</div>
                 </li>
                 <li>
                     <strong>{{ "If your templates live elsewhere"|t('component-guide') }}</strong>
@@ -240,7 +231,67 @@ hero{{ settings.twigStorySuffix() }}</div>
             </ul>
         </div>
 
-        {% if canScaffold and undocumentedCount > 3 %}
+        {% set agentPrompt = 'Read vendor/b10k/craft-component-guide/AGENT-SETUP.md and follow it for this project.' %}
+        {% if foundOnSite.count > 0 and undocumentedCount > 0 %}
+            {# Right after install: the blocks were found by name, the previews
+               come from the pages, and what is left is the stories — work an
+               agent does in minutes. Said first, with the prompt to paste, so
+               the next step is obvious rather than a page of reading. #}
+            <div class="cg-found" data-cg-found>
+                <div class="cg-found__text">
+                    <strong class="cg-found__title">
+                        {{ "Found {count, plural, one{# block} other{# blocks}} in {folder}."|t('component-guide', {
+                            count: foundOnSite.count,
+                            folder: foundOnSite.folder,
+                        }) }}
+                    </strong>
+                    <span>
+                        {% set withPreview = (sitePreviewUrls ?? {})|length %}
+                        {% if withPreview > 0 and withPreview >= foundOnSite.count %}
+                            {{ "Their previews come from your pages."|t('component-guide') }}
+                        {% elseif withPreview > 0 %}
+                            {{ "{count, plural, one{# has a preview} other{# have previews}} from your pages; the rest are on no page yet."|t('component-guide', { count: withPreview }) }}
+                        {% endif %}
+                        {{ "One step is left: stories — the content each block is shown with here and in the editors' gallery."|t('component-guide') }}
+                    </span>
+                </div>
+                {% if foundOnSite.unmarked %}
+                    {# A marker file makes the folder the guide's own: “Blocks” as
+                       the section, every template in it listed. Which folder is
+                       the developer's call — they know it better than a guess —
+                       so the tip says what to put where, and nothing more. #}
+                    <div class="cg-found__tip">
+                        <span class="cg-found__label">{{ "Tip 1"|t('component-guide') }}</span>
+                        <span>
+                            {{ "Create a {file} file in the folder with your block templates, with this one line. The section is called Blocks, and every template in the folder is listed — including the ones no block type is named after."|t('component-guide', {
+                                file: '<code>BLOCKS.md</code>',
+                            })|raw }}
+                        </span>
+                    </div>
+                    <div class="cg-prompt">
+                        <code class="cg-prompt__text"># Blocks</code>
+                        <button type="button" class="btn small" data-icon="clipboard"
+                                data-cg-copy-text="# Blocks"
+                                data-label-done="{{ "Copied"|t('component-guide') }}">{{ "Copy"|t('component-guide') }}</button>
+                    </div>
+                {% endif %}
+                <div class="cg-found__tip">
+                    <span class="cg-found__label">{{ (foundOnSite.unmarked ? "Tip 2" : "Tip 1")|t('component-guide') }}</span>
+                    <span>
+                        {{ "Give {file} to your coding agent. It writes the stories for {count, plural, one{this block} other{all # blocks}} in one go — drafts for you to review here."|t('component-guide', {
+                            file: '<code>AGENT-SETUP.md</code>',
+                            count: undocumentedCount,
+                        })|raw }}
+                    </span>
+                </div>
+                <div class="cg-prompt">
+                    <code class="cg-prompt__text">{{ agentPrompt }}</code>
+                    <button type="button" class="btn small" data-icon="clipboard"
+                            data-cg-copy-text="{{ agentPrompt }}"
+                            data-label-done="{{ "Copied"|t('component-guide') }}">{{ "Copy prompt"|t('component-guide') }}</button>
+                </div>
+            </div>
+        {% elseif canScaffold and undocumentedCount > 3 %}
             {# The onboarding panel only shows at zero components, so it is gone by
                the time this matters: a folder listed via a marker file, dozens of
                cards, and an “Add story” button on each. Saying it once here is the
@@ -256,7 +307,12 @@ hero{{ settings.twigStorySuffix() }}</div>
                         })|raw }}
                     </span>
                 </div>
-                <div class="cg-code">Read AGENT-SETUP.md in vendor/b10k/craft-component-guide and follow it.</div>
+                <div class="cg-prompt">
+                    <code class="cg-prompt__text">{{ agentPrompt }}</code>
+                    <button type="button" class="btn small" data-icon="clipboard"
+                            data-cg-copy-text="{{ agentPrompt }}"
+                            data-label-done="{{ "Copied"|t('component-guide') }}">{{ "Copy prompt"|t('component-guide') }}</button>
+                </div>
             </div>
         {% endif %}
 
@@ -288,15 +344,68 @@ hero{{ settings.twigStorySuffix() }}</div>
                                 data-card-status="{{ statusBucket }}"
                                 data-card-review="{{ reviewState(component, reviewStates) }}"
                                 data-card-usage="{{ (usage ?? {})[component.id] ?? '' }}">
-                                {% if not component.isDocumented %}
+                                {% set sitePreviewUrl = (sitePreviewUrls ?? {})[component.id] ?? null %}
+                                {% if not component.isDocumented and sitePreviewUrl %}
+                                    {# No story, but the block is on a page: the preview comes
+                                       from there (SiteExamples), and the card opens the
+                                       component's page like any other. #}
+                                    <div class="cg-card__link cg-card__link--interactive cg-card__link--site">
+                                        <a class="cg-card__hit" href="{{ cpUrl('component-guide/components/' ~ component.id) }}"
+                                           aria-label="{{ component.title }}"></a>
+                                        <span class="cg-card__title">
+                                            {{ component.title }}
+                                            <span class="cg-badge cg-badge--error" data-cg-render-badge hidden>!</span>
+                                        </span>
+                                        <span class="cg-card__thumb" data-cg-thumb aria-hidden="true">
+                                            <iframe data-src="{{ sitePreviewUrl }}" tabindex="-1" title=""></iframe>
+                                        </span>
+                                        <span class="cg-card__meta code">{{ component.templatePath }}</span>
+                                        <span class="cg-card__meta light">
+                                            <span class="cg-chip cg-chip--site"
+                                                  title="{{ "No story yet: the preview is a block from one of your pages."|t('component-guide') }}">{{ "from your site"|t('component-guide') }}</span>
+                                            {{ "Add a story to choose what it shows, and to give editors a card."|t('component-guide') }}
+                                        </span>
+                                        {% if canScaffold %}
+                                            <form method="post" accept-charset="UTF-8" class="cg-card__actions cg-card__actions--start">
+                                                {{ csrfInput() }}
+                                                {{ actionInput('component-guide/components/scaffold') }}
+                                                {{ hiddenInput('componentId', component.id) }}
+                                                <button type="submit" class="btn small"
+                                                        title="{{ "Write one story with guessed args"|t('component-guide') }}">
+                                                    {{ "Add story"|t('component-guide') }}
+                                                </button>
+                                                {% set states = statesByComponent[component.id] ?? null %}
+                                                {% if states and states.values|length > 1 %}
+                                                    <button type="submit" name="states" value="1" class="btn small"
+                                                            title="{{ "Write one story per {var} value: {values}"|t('component-guide', {
+                                                                var: states.var,
+                                                                values: states.values|join(', '),
+                                                            }) }}">
+                                                        {{ "Add {count} stories"|t('component-guide', { count: states.values|length }) }}
+                                                    </button>
+                                                {% endif %}
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                {% elseif not component.isDocumented %}
                                     {# Story-less template discovered via a marker file: no detail
                                        page or preview yet — an inert card with a hint instead. #}
                                     <div class="cg-card__link cg-card__link--undocumented">
                                         <span class="cg-card__title">{{ component.title }}</span>
+                                        {% if component.foundOnSite %}
+                                            {# Found by its block name, but no page holds one, so
+                                               there is nothing to preview it with yet. An empty
+                                               box of the same size keeps the grid even and says so. #}
+                                            <span class="cg-card__thumb cg-card__thumb--empty" aria-hidden="true">
+                                                <span>{{ "On no page yet"|t('component-guide') }}</span>
+                                            </span>
+                                        {% endif %}
                                         <span class="cg-card__meta code">{{ component.templatePath }}</span>
                                         <span class="cg-card__meta light">
-                                            <span class="cg-chip cg-chip--status cg-chip--undocumented">{{ "undocumented"|t('component-guide') }}</span>
-                                            {% if entryTypeNames[component.id] is defined %}
+                                            <span class="cg-chip cg-chip--status cg-chip--undocumented">{{ (component.foundOnSite ? "no story" : "undocumented")|t('component-guide') }}</span>
+                                            {% if component.foundOnSite %}
+                                                {{ "A story shows it here, and gives editors a card."|t('component-guide') }}
+                                            {% elseif entryTypeNames[component.id] is defined %}
                                                 {# This one is already a block editors can add — it just
                                                    arrives as an empty card. A story is worth more here. #}
                                                 {{ "Add a story file for previews here, and a preview card in the editors' gallery."|t('component-guide') }}

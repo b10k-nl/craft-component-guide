@@ -23,6 +23,7 @@ use b10k\componentguide\services\StoryStatusWriter;
 use b10k\componentguide\services\TwigSnippetGenerator;
 use b10k\componentguide\services\TwigStoryLoader;
 use b10k\componentguide\services\BlockUsage;
+use b10k\componentguide\services\SiteExamples;
 use b10k\componentguide\services\ClientReviews;
 use b10k\componentguide\services\UserStories;
 use b10k\componentguide\services\WriteJournal;
@@ -174,6 +175,7 @@ class Plugin extends BasePlugin
                 'userStories' => UserStories::class,
                 'clientReviews' => ClientReviews::class,
                 'blockUsage' => BlockUsage::class,
+                'siteExamples' => SiteExamples::class,
                 'snippetGenerator' => TwigSnippetGenerator::class,
                 'storyScaffolder' => StoryScaffolder::class,
                 'storyStatusWriter' => StoryStatusWriter::class,
@@ -370,6 +372,13 @@ class Plugin extends BasePlugin
         /** @var BlockUsage $usage */
         $usage = $this->get('blockUsage');
         return $usage;
+    }
+
+    public function getSiteExamples(): SiteExamples
+    {
+        /** @var SiteExamples $examples */
+        $examples = $this->get('siteExamples');
+        return $examples;
     }
 
     public function getClientReviews(): ClientReviews

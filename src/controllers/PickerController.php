@@ -8,6 +8,7 @@ use b10k\componentguide\models\AdapterBinding;
 use b10k\componentguide\models\ComponentDefinition;
 use b10k\componentguide\models\StoryDefinition;
 use b10k\componentguide\Plugin;
+use b10k\componentguide\services\SiteExamples;
 use b10k\componentguide\services\GalleryMatcher;
 use Craft;
 use craft\helpers\UrlHelper;
@@ -76,8 +77,44 @@ class PickerController extends Controller
         $reviews = $plugin->clientReviewEnabled() ? $plugin->getClientReviews()->states() : [];
 
         $catalog = [];
+        $usage = null;
 
         foreach ($components as $component) {
+            // A block without a story, but on a page: shown greyed out with a
+            // preview from that page (SiteExamples). Never addable — there is
+            // nothing to prefill it with — but it shows the gallery as it will
+            // be, and what is missing: a story.
+            if (!$component->isDocumented && $matcher->matchedEntryType($component) !== null) {
+                $usage ??= $plugin->getBlockUsage()->usage();
+                if (($usage[$component->id] ?? null) === 'used') {
+                    $previewUrl = Plugin::previewUrl($component->id, SiteExamples::STORY_ID, $this->galleryParams());
+                    $catalog[] = [
+                        'id' => $component->id,
+                        'name' => $component->name,
+                        'matchKey' => GalleryMatcher::matchKey($component->name),
+                        'title' => $component->title,
+                        'description' => $component->description,
+                        'status' => null,
+                        'fromSite' => true,
+                        'group' => $component->effectiveGroup(),
+                        'stories' => [[
+                            'id' => SiteExamples::STORY_ID,
+                            'title' => Craft::t('component-guide', 'From your site'),
+                            'description' => null,
+                            'previewUrl' => $previewUrl,
+                            'prefill' => null,
+                            'review' => null,
+                        ]],
+                        'baseStoryId' => SiteExamples::STORY_ID,
+                        'editableFields' => (object)[],
+                        'prefill' => null,
+                        'previewUrl' => $previewUrl,
+                        'detailUrl' => UrlHelper::cpUrl("component-guide/components/{$component->id}"),
+                    ];
+                }
+                continue;
+            }
+
             // Same rule the index reports, from the same place: no entry type
             // to attach to, or no story to build a card from, and the gallery
             // has nothing to show. An index that disagreed with the gallery

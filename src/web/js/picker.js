@@ -1364,10 +1364,14 @@
             // component are still NOT signals: those blocks stay addable
             // (empty), so the gallery never blocks normal work, and the native
             // “New Block” menu is untouched either way.
-            var addable = !comp || comp.status === 'stable';
+            var addable = !comp || (comp.status === 'stable' && !comp.fromSite);
             var blockReason = null;
             if (!addable) {
-                blockReason = comp.status
+                // A block found on the site but without a story: its preview
+                // is a block from one of the pages, and it is not offered yet.
+                blockReason = comp.fromSite
+                    ? Craft.t('component-guide', 'Preview from one of your pages. Not offered here yet: it needs a story.')
+                    : comp.status
                     ? Craft.t('component-guide', 'Marked “{status}” — not ready for editors yet.', { status: comp.status })
                     : Craft.t('component-guide', 'No status yet — mark it stable to offer it to editors.');
                 card.disabled = true;

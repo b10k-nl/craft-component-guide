@@ -4,8 +4,10 @@ namespace b10k\componentguide\controllers;
 
 use b10k\componentguide\helpers\StoryControls;
 use b10k\componentguide\models\ComponentDefinition;
+use b10k\componentguide\models\RenderResult;
 use b10k\componentguide\models\StoryDefinition;
 use b10k\componentguide\Plugin;
+use b10k\componentguide\services\SiteExamples;
 use Craft;
 use craft\web\Controller;
 use InvalidArgumentException;
@@ -52,6 +54,21 @@ class PreviewController extends Controller
             throw new NotFoundHttpException('Component not found.');
         }
 
+        $request = Craft::$app->getRequest();
+        $versioned = !$request->getIsPost() && is_string($request->getQueryParam('v'));
+
+        // No story yet: a block from the site stands in (see SiteExamples).
+        // Never with posted values — there are no Controls for someone's
+        // real content.
+        if ($storyId === SiteExamples::STORY_ID) {
+            $examples = $plugin->getSiteExamples();
+            $story = $examples->story($component);
+            if ($story === null) {
+                throw new NotFoundHttpException('Story not found.');
+            }
+            return $this->document($component, $story, $versioned, $examples->render($component));
+        }
+
         $story = $component->getStory($storyId);
         if ($story === null) {
             throw new NotFoundHttpException('Story not found.');
@@ -62,7 +79,6 @@ class PreviewController extends Controller
         // person who typed them: a link can open a story, but it cannot make
         // someone else's preview render values of its choosing. They are data
         // for the same template, nothing more — no path, no other component.
-        $request = Craft::$app->getRequest();
         if ($request->getIsPost()) {
             try {
                 $overrides = StoryControls::decodeOverrides((string)$request->getBodyParam('args', ''));
@@ -71,8 +87,6 @@ class PreviewController extends Controller
             }
             $story = StoryControls::withOverrides($story, $overrides);
         }
-
-        $versioned = !$request->getIsPost() && is_string($request->getQueryParam('v'));
 
         return $this->document($component, $story, $versioned);
     }
@@ -107,10 +121,10 @@ class PreviewController extends Controller
         return $this->document($component, $story);
     }
 
-    private function document(ComponentDefinition $component, StoryDefinition $story, bool $versioned = false): Response
+    private function document(ComponentDefinition $component, StoryDefinition $story, bool $versioned = false, ?RenderResult $result = null): Response
     {
         $renderer = Plugin::getInstance()->getPreviewRenderer();
-        $result = $renderer->render($component, $story);
+        $result ??= $renderer->render($component, $story);
         // The gallery's previews are for editors: no notes meant for the
         // developer (see PickerController::FOR_GALLERY).
         $forGallery = Craft::$app->getRequest()->getQueryParam('for') === 'gallery';

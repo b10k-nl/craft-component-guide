@@ -47,7 +47,12 @@
 {% endapply %}
 {% set renderState = result.success ? (result.html|trim is empty ? 'empty' : 'ok') : 'error' %}
 {% if result.success %}
-    {% if result.html|trim is empty %}
+    {% if result.html|trim is empty and story.id == '_site' %}
+        <div class="cg-render-empty">
+            <strong>{{ "This block rendered nothing with the content from your site."|t('component-guide') }}</strong>
+            <p>{{ "The site renders it with variables the guide does not pass, or the block on the page is empty. A story shows it with values of your choosing."|t('component-guide') }}</p>
+        </div>
+    {% elseif result.html|trim is empty %}
         {# A blank iframe reads as “broken” — name the likely cause instead.
            Usually the whole template sits behind an {% if %} on values the
            story doesn't supply, or it reads Craft data (block/entry) itself. #}

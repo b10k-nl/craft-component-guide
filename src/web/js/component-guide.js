@@ -502,6 +502,34 @@
         });
     }
 
+    // --- A prompt to paste into a coding agent (index banner, onboarding) ---
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cg-copy-text]'), function (btn) {
+        btn.addEventListener('click', function () {
+            var text = btn.getAttribute('data-cg-copy-text') || '';
+            var done = function () {
+                var original = btn.textContent;
+                btn.textContent = btn.getAttribute('data-label-done') || original;
+                setTimeout(function () { btn.textContent = original; }, 1500);
+            };
+            var fallback = function () {
+                var ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try { if (document.execCommand('copy')) { done(); } } catch (e) {}
+                document.body.removeChild(ta);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, fallback);
+            } else {
+                fallback();
+            }
+        });
+    });
+
     // --- Detail: device preview (mirrors Craft's own Live Preview) ---
     // The iframe holder is sized to EXACT device pixels; the whole holder is
     // transform:scale()'d to fit the stage. The iframe itself always stays

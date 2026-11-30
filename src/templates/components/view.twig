@@ -97,11 +97,41 @@
             </div>
         {% endif %}
 
-        {% if component.stories is empty %}
+        {% set fromSite = (siteExample ?? null) is not null %}
+        {% set scaffoldForm %}
+            {% if not component.isDocumented and (canScaffold ?? false) %}
+                <form method="post" accept-charset="UTF-8" class="cg-site-note__action">
+                    {{ csrfInput() }}
+                    {{ actionInput('component-guide/components/scaffold') }}
+                    {{ hiddenInput('componentId', component.id) }}
+                    <button type="submit" class="btn small">{{ "Add story"|t('component-guide') }}</button>
+                </form>
+            {% endif %}
+        {% endset %}
+        {% if component.stories is empty and not fromSite %}
             <div class="cg-empty zilch">
-                <p>{{ "This component has no valid stories."|t('component-guide') }}</p>
+                <p>{{ (component.isDocumented
+                    ? "This component has no valid stories."
+                    : "This block has no story yet, and no page holds one to preview.")|t('component-guide') }}</p>
+                {{ scaffoldForm }}
             </div>
         {% else %}
+            {% if fromSite %}
+                {# No story yet, so the preview is a block from the site — real
+                   content, as the site renders it. Said plainly, with the one
+                   step that turns it into a block of the library. #}
+                <div class="cg-site-note">
+                    <p>
+                        {{ "Shown with a block from {page}, as your site renders it."|t('component-guide', {
+                            page: siteExample.url
+                                ? '<a href="' ~ siteExample.url|e('html_attr') ~ '">' ~ siteExample.title|e ~ '</a>'
+                                : '<strong>' ~ siteExample.title|e ~ '</strong>',
+                        })|raw }}
+                        <span class="light">{{ "A story lets you choose what it shows, try it in Controls, and gives editors a card in the blocks gallery."|t('component-guide') }}</span>
+                    </p>
+                    {{ scaffoldForm }}
+                </div>
+            {% endif %}
             <div class="cg-layout cg-layout--single">
                 <div class="cg-main">
                     <div class="cg-preview">
@@ -151,13 +181,15 @@
                     #}
                     {% set hasAbout = story.description or story.tags is not empty or story.viewport %}
                     {% set tabs = {} %}
-                    {% if enableIframePreview %}
+                    {% if enableIframePreview and not fromSite %}
                         {% set tabs = tabs|merge({ 'cg-tab-controls': { label: 'Controls'|t('component-guide'), url: '#cg-tab-controls' } }) %}
                     {% endif %}
                     {% if hasAbout %}
                         {% set tabs = tabs|merge({ 'cg-tab-about': { label: 'About this story'|t('component-guide'), url: '#cg-tab-about' } }) %}
                     {% endif %}
-                    {% set tabs = tabs|merge({ 'cg-tab-args': { label: 'Story args'|t('component-guide'), url: '#cg-tab-args' } }) %}
+                    {% if not fromSite %}
+                        {% set tabs = tabs|merge({ 'cg-tab-args': { label: 'Story args'|t('component-guide'), url: '#cg-tab-args' } }) %}
+                    {% endif %}
                     {% if snippet %}
                         {% set tabs = tabs|merge({ 'cg-tab-usage': { label: 'Twig usage'|t('component-guide'), url: '#cg-tab-usage' } }) %}
                     {% endif %}
@@ -167,6 +199,7 @@
                     {% endif %}
                     {% set firstTab = tabs|keys|first %}
 
+                    {% if tabs is not empty %}
                     <div class="pane cg-story-tabs" data-cg-tabs data-msg-changed="{{ 'changed'|t('component-guide') }}">
                         <header class="pane-header">
                             {% include '_includes/tabs' with {
@@ -183,7 +216,7 @@
                                     aria-label="{{ 'Collapse'|t('component-guide') }}"></button>
                         </header>
 
-                        {% if enableIframePreview %}
+                        {% if enableIframePreview and not fromSite %}
                             <div id="cg-tab-controls" class="cg-tabpane{{ firstTab != 'cg-tab-controls' ? ' hidden' }}" role="tabpanel" aria-labelledby="tab-cg-tab-controls">
                                 {% include "component-guide/components/_controls" with {
                                     controls: controls,
@@ -216,9 +249,11 @@
                             </div>
                         {% endif %}
 
+                        {% if not fromSite %}
                         <div id="cg-tab-args" class="cg-tabpane{{ firstTab != 'cg-tab-args' ? ' hidden' }}" role="tabpanel" aria-labelledby="tab-cg-tab-args">
                             <pre class="cg-code">{{ story.args|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</pre>
                         </div>
+                        {% endif %}
 
                         {% if snippet %}
                             <div id="cg-tab-usage" class="cg-tabpane hidden" role="tabpanel" aria-labelledby="tab-cg-tab-usage">
@@ -233,7 +268,7 @@
                             {# Every element that holds this block — a page, a
                                service, a category… — opened in Craft's side
                                panel on a click, or in its own tab with ⌘/Ctrl. #}
-                            <div id="cg-tab-used-on" class="cg-tabpane hidden" role="tabpanel" aria-labelledby="tab-cg-tab-used-on">
+                            <div id="cg-tab-used-on" class="cg-tabpane{{ firstTab != 'cg-tab-used-on' ? ' hidden' }}" role="tabpanel" aria-labelledby="tab-cg-tab-used-on">
                                 {% if usedOn.pages is empty %}
                                     <p class="light">
                                         {{- usedOn.notShown
@@ -278,10 +313,11 @@
                             </div>
                         {% endif %}
                     </div>
+                    {% endif %}
 
                     {# Only with client review on (Pro, turned on in the settings):
                        otherwise not a word about it, on staging or production. #}
-                    {% if reviewEnabled %}
+                    {% if reviewEnabled and not fromSite %}
                         {% include "component-guide/components/_review" with {
                             component: component,
                             story: story,

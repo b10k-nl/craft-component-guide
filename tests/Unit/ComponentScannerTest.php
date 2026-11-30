@@ -313,6 +313,113 @@ class ComponentScannerTest extends TestCase
         $this->assertSame('Feature Bar', $result['components'][0]->title);
     }
 
+    public function testBlockTemplatesAreFoundByEntryTypeNameWithoutAMarker(): void
+    {
+        // The shape of a fresh install: block templates named after the
+        // Matrix entry types, adapters of the same names next door, a
+        // dispatcher, and no marker or story anywhere.
+        $root = $this->makeTemplatesRoot([
+            '_blocks.twig' => "{% include '_adapters/' ~ block.type.handle ignore missing %}",
+            '_blocks/hero.twig' => '<h1>{{ block.heading }}</h1>',
+            '_blocks/feature-split.twig' => '<div>{{ heading }}</div>',
+            '_blocks/undefined.twig' => '<div></div>',
+            '_adapters/hero.twig' => "{% include '_blocks/hero' with { block: block } only %}",
+            '_adapters/featureSplit.twig' => "{% include '_blocks/feature-split' with { heading: block.heading } only %}",
+            '_partials/image.twig' => '<img>',
+            'about.twig' => '<main></main>',
+        ]);
+
+        $keys = ['featuresplit', 'hero', 'image'];
+        $result = $this->scanner->scan($root, '', '.stories.php', $keys);
+        $byId = [];
+        foreach ($result['components'] as $component) {
+            $byId[$component->id] = $component;
+        }
+
+        // The blocks' folder, not the adapters' (they include their namesake),
+        // and not a lone partial that happens to share a block's name.
+        $this->assertSame(['blocks-feature-split', 'blocks-hero'], array_keys($byId));
+        $this->assertTrue($byId['blocks-hero']->foundOnSite);
+        $this->assertFalse($byId['blocks-hero']->isDocumented);
+        $this->assertSame('_blocks', $byId['blocks-hero']->effectiveGroup());
+        $this->assertSame('_blocks/feature-split.twig', $byId['blocks-feature-split']->templatePath);
+
+        // Without entry types it is the guide it always was: empty.
+        $this->assertSame([], $this->scanner->scan($root, '', '.stories.php')['components']);
+    }
+
+    public function testFoundBlocksLeaveDocumentedOnesAlone(): void
+    {
+        $root = $this->makeTemplatesRoot([
+            '_blocks/hero.twig' => '<h1>{{ heading }}</h1>',
+            '_blocks/hero.stories.php' => "<?php return ['Default' => ['heading' => 'Hi']];",
+            '_blocks/quote.twig' => '<q>{{ block.text }}</q>',
+        ]);
+
+        $result = $this->scanner->scan($root, '', '.stories.php', ['hero', 'quote']);
+        $byId = [];
+        foreach ($result['components'] as $component) {
+            $byId[$component->id] = $component;
+        }
+
+        $this->assertSame(['blocks-hero', 'blocks-quote'], array_keys($byId));
+        $this->assertTrue($byId['blocks-hero']->isDocumented);
+        $this->assertFalse($byId['blocks-hero']->foundOnSite);
+        $this->assertTrue($byId['blocks-quote']->foundOnSite);
+        // Same section as the documented block next to it.
+        $this->assertSame($byId['blocks-hero']->effectiveGroup(), $byId['blocks-quote']->effectiveGroup());
+    }
+
+    public function testAMarkerKeepsBlockTemplatesMarkedAsBlocks(): void
+    {
+        $root = $this->makeTemplatesRoot([
+            '_blocks/BLOCKS.md' => "# Blocks\n",
+            '_blocks/hero.twig' => '<h1></h1>',
+            '_blocks/pagination.twig' => '<nav></nav>',
+        ]);
+
+        $byId = [];
+        foreach ($this->scanner->scan($root, '', '.stories.php', ['hero'])['components'] as $component) {
+            $byId[$component->id] = $component;
+        }
+
+        // Every template in the marked folder is listed; the one a block type
+        // is named after stays a block, now in the marker's section.
+        $this->assertSame(['blocks-hero', 'blocks-pagination'], array_keys($byId));
+        $this->assertTrue($byId['blocks-hero']->foundOnSite);
+        $this->assertFalse($byId['blocks-pagination']->foundOnSite);
+        $this->assertSame('Blocks', $byId['blocks-hero']->effectiveGroup());
+    }
+
+    public function testASecondFolderNeedsMoreThanOneBlockName(): void
+    {
+        $root = $this->makeTemplatesRoot([
+            '_blocks/hero.twig' => '<h1></h1>',
+            '_blocks/quote.twig' => '<q></q>',
+            '_cards/card-grid.twig' => '<div></div>',
+            '_cards/logo-wall.twig' => '<div></div>',
+            '_partials/image.twig' => '<img>',
+        ]);
+
+        $ids = $this->ids($this->scanner->scan($root, '', '.stories.php', ['cardgrid', 'hero', 'image', 'logowall', 'quote'])['components']);
+        sort($ids);
+
+        $this->assertSame(['blocks-hero', 'blocks-quote', 'cards-card-grid', 'cards-logo-wall'], $ids);
+    }
+
+    public function testFingerprintFollowsFoundBlocks(): void
+    {
+        $root = $this->makeTemplatesRoot([
+            '_blocks/hero.twig' => '<h1></h1>',
+        ]);
+
+        $before = $this->scanner->fingerprint($root, '', '.stories.php', ['hero', 'quote']);
+        $this->assertNotSame($before, $this->scanner->fingerprint($root, '', '.stories.php'));
+
+        file_put_contents($root . '/_blocks/quote.twig', '<q></q>');
+        $this->assertNotSame($before, $this->scanner->fingerprint($root, '', '.stories.php', ['hero', 'quote']));
+    }
+
     /**
      * Builds a throwaway templates tree in the system temp dir.
      *

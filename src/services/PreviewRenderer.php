@@ -30,11 +30,7 @@ class PreviewRenderer extends Component
             );
         }
 
-        $view = Craft::$app->getView();
-        $oldMode = $view->getTemplateMode();
-
-        try {
-            $view->setTemplateMode(View::TEMPLATE_MODE_SITE);
+        return $this->guarded($component->id . ' story ' . $story->id, function() use ($component, $story): RenderResult {
             // Placeholder tokens (@lorem…, @image…, @icon…) are expanded here
             // rather than in the parser, so story files stay short and the
             // resolved content is identical on every render (the seed is the
@@ -50,11 +46,44 @@ class PreviewRenderer extends Component
 
             // renderTemplate scopes the template to exactly these variables
             // (plus globals) — story args never inherit CP template state.
-            $html = $view->renderTemplate($component->templatePath, $args, View::TEMPLATE_MODE_SITE);
+            $html = Craft::$app->getView()->renderTemplate($component->templatePath, $args, View::TEMPLATE_MODE_SITE);
             return RenderResult::success($html, $standIns?->all() ?? []);
+        });
+    }
+
+    /**
+     * Renders a template the site itself renders blocks with — the component,
+     * or the adapter in front of it — with a real block in scope. See
+     * SiteExamples.
+     *
+     * @param array<string, mixed> $variables
+     */
+    public function renderWith(ComponentDefinition $component, string $template, array $variables): RenderResult
+    {
+        return $this->guarded($component->id . ' from the site', static function() use ($template, $variables): RenderResult {
+            return RenderResult::success(
+                Craft::$app->getView()->renderTemplate($template, $variables, View::TEMPLATE_MODE_SITE),
+            );
+        });
+    }
+
+    /**
+     * Runs a render in site template mode, and turns whatever it throws into
+     * a failed result instead of a failed page.
+     *
+     * @param callable(): RenderResult $render
+     */
+    private function guarded(string $what, callable $render): RenderResult
+    {
+        $view = Craft::$app->getView();
+        $oldMode = $view->getTemplateMode();
+
+        try {
+            $view->setTemplateMode(View::TEMPLATE_MODE_SITE);
+            return $render();
         } catch (\Throwable $e) {
             Craft::error(
-                sprintf('Failed to render component “%s” story “%s”: %s', $component->id, $story->id, $e->getMessage()),
+                sprintf('Failed to render component %s: %s', $what, $e->getMessage()),
                 'component-guide',
             );
 

@@ -51,9 +51,13 @@ class ComponentScanner extends Component
     /**
      * @param string|string[] $storySuffix One or more story-file suffixes
      *        (e.g. '.stories.php', '.stories.twig').
+     * @param string[] $entryTypeKeys Match keys (see GalleryMatcher::matchKey())
+     *        of the entry types Matrix fields accept. Story-less templates
+     *        carrying one of these names are listed without a marker file —
+     *        see discoverBlocks().
      * @return array{components: ComponentDefinition[], errors: ScanError[], groupMeta: array<string, array{label: ?string, description: ?string, marker: string, group: string}>}
      */
-    public function scan(string $templatesRoot, string $componentPath, string|array $storySuffix): array
+    public function scan(string $templatesRoot, string $componentPath, string|array $storySuffix, array $entryTypeKeys = []): array
     {
         // Longest suffix first so an overlapping pair can never mis-match.
         $storySuffixes = array_values(array_filter((array)$storySuffix));
@@ -217,6 +221,19 @@ class ComponentScanner extends Component
             }
         }
 
+        if ($entryTypeKeys !== []) {
+            $markerGroupOf = fn(string $relativeDirectory): ?string => $groupMeta === []
+                ? null
+                : $this->markerGroup($relativeDirectory, $markerRelKeys, $markerRelLabels);
+            foreach ($this->discoverBlocks($twigFiles, $storyFiles, $storySuffixes, $components, $entryTypeKeys, $realComponentDir, $rootForRel, $markerDirs, $markerGroupOf) as $component) {
+                if (isset($seenIds[$component->id])) {
+                    continue;
+                }
+                $seenIds[$component->id] = true;
+                $components[] = $component;
+            }
+        }
+
         $this->flagAmbiguousMatches($components);
 
         usort($components, static function (ComponentDefinition $a, ComponentDefinition $b): int {
@@ -295,7 +312,12 @@ class ComponentScanner extends Component
      *
      * @param string|string[] $storySuffix
      */
-    public function fingerprint(string $templatesRoot, string $componentPath, string|array $storySuffix): string
+    /**
+     * @param string[] $entryTypeKeys As for scan(): block templates found by
+     *        name are listed, so their existence (and, for the adapter test,
+     *        their content) is part of the state.
+     */
+    public function fingerprint(string $templatesRoot, string $componentPath, string|array $storySuffix, array $entryTypeKeys = []): string
     {
         $storySuffixes = array_values(array_filter((array)$storySuffix));
         usort($storySuffixes, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
@@ -340,6 +362,17 @@ class ComponentScanner extends Component
                     $state[] = 't:' . $twigFile;
                 }
             }
+        }
+
+        if ($entryTypeKeys !== []) {
+            $wanted = array_flip($entryTypeKeys);
+            sort($twigFiles);
+            foreach ($twigFiles as $twigFile) {
+                if (isset($wanted[GalleryMatcher::matchKey(substr(basename($twigFile), 0, -strlen('.twig')))])) {
+                    $state[] = 'b:' . $twigFile . '|' . (@filemtime($twigFile) ?: 0);
+                }
+            }
+            $state[] = 'k:' . implode(',', $entryTypeKeys);
         }
 
         return md5(implode("\n", $state) . '#' . implode(',', $storySuffixes));
@@ -504,6 +537,192 @@ class ComponentScanner extends Component
             $this->slugPath(implode('/', $segments)),
             trim(implode('/', array_slice($segments, 0, -1)), '/'),
         ];
+    }
+
+    /**
+     * Block templates found by name, without a marker file.
+     *
+     * A fresh install used to open on an empty guide and a page of
+     * instructions, although most projects already hold everything needed: a
+     * folder of block templates, named after the entry types the Matrix fields
+     * accept. This finds that folder.
+     *
+     * One folder at a time, the one holding the most block names, because the
+     * same names often live in two places — `_blocks/hero.twig` renders the
+     * block, `_adapters/hero.twig` maps the block's fields onto it. An adapter
+     * includes a template of its own name, so files that do are counted last:
+     * the folder they fill is the adapters', not the blocks'. Then the next
+     * folder for the names still missing, as long as it holds at least two of
+     * them — a lone `image.twig` among partials is more likely a partial than a
+     * block.
+     *
+     * Names that already have a component (a story, or a marker) are left
+     * alone. Underscore-prefixed files count: Craft's own advice is to prefix
+     * templates that are not routes, and block templates are exactly that.
+     *
+     * @param string[] $twigFiles
+     * @param array<string, string> $storyFiles
+     * @param string[] $storySuffixes
+     * @param ComponentDefinition[] $existing
+     * @param string[] $entryTypeKeys
+     * @param string[] $markerDirs
+     * @param callable(string): ?string $markerGroupOf
+     * @return ComponentDefinition[]
+     */
+    private function discoverBlocks(
+        array $twigFiles,
+        array $storyFiles,
+        array $storySuffixes,
+        array $existing,
+        array $entryTypeKeys,
+        string $componentDir,
+        string $templatesRoot,
+        array $markerDirs,
+        callable $markerGroupOf,
+    ): array {
+        $wanted = array_flip($entryTypeKeys);
+        foreach ($existing as $component) {
+            $key = GalleryMatcher::matchKey($component->name);
+            // A block template a marker already listed is still a block
+            // template: the same card, preview and banner as one found by name,
+            // so adding the marker never makes the guide look emptier.
+            if (!$component->isDocumented && isset($wanted[$key])) {
+                $component->foundOnSite = true;
+            }
+            unset($wanted[$key]);
+        }
+        if ($wanted === []) {
+            return [];
+        }
+
+        $paired = [];
+        foreach ($storyFiles as $storyFile => $matchedSuffix) {
+            $paired[substr($storyFile, 0, -strlen($matchedSuffix)) . '.twig'] = true;
+        }
+
+        // Directory => key => template. Two files of one name in one folder
+        // (`hero.twig`, `_hero.twig`) is a question nobody can answer: neither.
+        $byDir = [];
+        $clashes = [];
+        sort($twigFiles);
+        foreach ($twigFiles as $twigFile) {
+            $baseName = basename($twigFile);
+            if (isset($paired[$twigFile])
+                || in_array(strtolower($baseName), self::NON_COMPONENT_FILES, true)
+                || $this->matchSuffix($baseName, $storySuffixes) !== null
+            ) {
+                continue;
+            }
+            $key = GalleryMatcher::matchKey(substr($baseName, 0, -strlen('.twig')));
+            if (!isset($wanted[$key])) {
+                continue;
+            }
+            $dir = dirname($twigFile);
+            if (isset($byDir[$dir][$key])) {
+                $clashes[$dir][$key] = true;
+                continue;
+            }
+            $byDir[$dir][$key] = $twigFile;
+        }
+        foreach ($clashes as $dir => $keys) {
+            $byDir[$dir] = array_diff_key($byDir[$dir], $keys);
+        }
+
+        $adapters = [];
+        foreach ($byDir as $dir => $files) {
+            foreach ($files as $key => $file) {
+                if ($this->includesNamesake($file, $key)) {
+                    $adapters[$file] = true;
+                }
+            }
+        }
+
+        $found = [];
+        for ($round = 0; $wanted !== [] && $byDir !== []; $round++) {
+            $best = null;
+            $bestScore = null;
+            foreach ($byDir as $dir => $files) {
+                $files = array_intersect_key($files, $wanted);
+                if ($files === []) {
+                    continue;
+                }
+                $plain = count(array_filter($files, static fn(string $f): bool => !isset($adapters[$f])));
+                // Most block templates first, then most names at all, then the
+                // shallower folder, then the alphabet — so the answer never
+                // depends on the order the disk lists folders in.
+                $score = [$plain, count($files), -substr_count($dir, '/'), $dir];
+                if ($bestScore === null || $this->beats($score, $bestScore)) {
+                    $best = $dir;
+                    $bestScore = $score;
+                }
+            }
+
+            if ($best === null || ($round > 0 && $bestScore[1] < 2)) {
+                break;
+            }
+
+            $files = array_intersect_key($byDir[$best], $wanted);
+            unset($byDir[$best]);
+
+            // Inside a marker, the marker's section. Outside, none: the folder
+            // names the section (“_blocks”), exactly as it will once these
+            // templates have stories — a block should not change sections the
+            // day it is documented.
+            $covered = $this->isCovered($best, $markerDirs);
+            foreach ($files as $key => $file) {
+                $component = $this->buildUndocumented($file, $componentDir, $templatesRoot);
+                if ($component === null) {
+                    continue;
+                }
+                $component->foundOnSite = true;
+                $component->group = $covered ? $markerGroupOf($component->relativeDirectory) : null;
+                $found[] = $component;
+                unset($wanted[$key]);
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param array{0: int, 1: int, 2: int, 3: string} $a
+     * @param array{0: int, 1: int, 2: int, 3: string} $b
+     */
+    private function beats(array $a, array $b): bool
+    {
+        for ($i = 0; $i < 3; $i++) {
+            if ($a[$i] !== $b[$i]) {
+                return $a[$i] > $b[$i];
+            }
+        }
+
+        return strcmp($a[3], $b[3]) < 0;
+    }
+
+    /**
+     * Whether a template includes one of its own name — what an adapter does
+     * (`_adapters/hero.twig` → `_blocks/hero`), and a block template does not.
+     */
+    private function includesNamesake(string $file, string $key): bool
+    {
+        $source = @file_get_contents($file);
+        if ($source === false
+            || preg_match_all('/\b(?:include|embed)\b\s*\(?\s*[\'"]([^\'"]+)[\'"]/', $source, $matches) < 1
+        ) {
+            return false;
+        }
+
+        foreach ($matches[1] as $target) {
+            $name = basename($target);
+            if (str_ends_with($name, '.twig')) {
+                $name = substr($name, 0, -strlen('.twig'));
+            }
+            if (GalleryMatcher::matchKey($name) === $key) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

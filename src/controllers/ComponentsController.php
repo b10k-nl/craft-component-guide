@@ -9,6 +9,7 @@ use b10k\componentguide\models\AdapterBinding;
 use b10k\componentguide\models\ComponentDefinition;
 use b10k\componentguide\models\StoryDefinition;
 use b10k\componentguide\Plugin;
+use b10k\componentguide\services\SiteExamples;
 use Craft;
 use InvalidArgumentException;
 use craft\web\Controller;
@@ -53,10 +54,18 @@ class ComponentsController extends Controller
         // Versioned, so the browser keeps thumbnails until something they are
         // made from changes (PreviewRenderer::version()).
         $version = ['v' => Plugin::getInstance()->getPreviewRenderer()->version()];
+        // A block without a story, but on a page: its preview comes from there
+        // (SiteExamples). Decided from the usage map, which the sidebar filter
+        // reads anyway — no query per card. The rare block that is only on a
+        // page this person may not open renders a short note instead.
+        $usage = Plugin::getInstance()->getBlockUsage()->usage();
+        $sitePreviewUrls = [];
         foreach ($components as $component) {
             $firstStory = $component->stories[0] ?? null;
             if ($firstStory !== null) {
                 $previewUrls[$component->id] = Plugin::previewUrl($component->id, $firstStory->id, $version);
+            } elseif (!$component->isDocumented && ($usage[$component->id] ?? null) === 'used') {
+                $sitePreviewUrls[$component->id] = Plugin::previewUrl($component->id, SiteExamples::STORY_ID, $version);
             }
             foreach ($component->stories as $story) {
                 $storyPreviewUrls[$component->id][$story->id] = Plugin::previewUrl($component->id, $story->id, $version);
@@ -104,8 +113,10 @@ class ComponentsController extends Controller
             // CP never echoes absolute paths.
             'previewUrls' => $previewUrls,
             'storyPreviewUrls' => $storyPreviewUrls,
+            'sitePreviewUrls' => $sitePreviewUrls,
+            'foundOnSite' => $this->foundOnSite($components),
             // Used on a page or not, for the sidebar filter (matched blocks only).
-            'usage' => Plugin::getInstance()->getBlockUsage()->usage(),
+            'usage' => $usage,
             'contractErrors' => $contractErrors,
             'cpWrites' => \Craft::$app->getUser()->getIsAdmin() ? $this->cpWrites() : [],
             // The status toggle writes into templates/ exactly like the
@@ -132,6 +143,15 @@ class ComponentsController extends Controller
             throw new NotFoundHttpException('Story not found.');
         }
 
+        // No story yet: show the block as it is on a page (SiteExamples) —
+        // a preview only, without Controls, review or a snippet to copy.
+        $siteExample = null;
+        if ($story === null && $storyId === null) {
+            $story = $plugin->getSiteExamples()->story($component);
+            $siteExample = $story !== null ? $plugin->getSiteExamples()->example($component) : null;
+        }
+        $fromSite = $siteExample !== null;
+
         // A template that reads the block itself is included with the block,
         // not with the story's values — those are the block's field contents,
         // and pasting them as include arguments would do nothing.
@@ -141,7 +161,7 @@ class ComponentsController extends Controller
         )[$component->id] ?? null;
         $self = $binding !== null && $binding->selfReading ? $binding : null;
         $snippet = match (true) {
-            $story === null => null,
+            $story === null, $fromSite => null,
             $self !== null => sprintf(
                 "{%% include '%s' with { %s: %s } only %%}",
                 $component->templatePath,
@@ -157,10 +177,16 @@ class ComponentsController extends Controller
             'title' => $component->title,
             'component' => $component,
             'grouped' => $plugin->getRepository()->getGrouped(),
-            'controls' => $story !== null ? $this->controls($component, $story, $binding) : [],
+            'controls' => $story !== null && !$fromSite ? $this->controls($component, $story, $binding) : [],
             // Client review, made on this page: where each story stands, read
             // for everyone with access — the developer is who has to see it.
-            ...$this->reviewVars($component->id, $story),
+            ...$this->reviewVars($component->id, $fromSite ? null : $story),
+            // The page the shown block is on, for the note under the preview.
+            'siteExample' => $siteExample === null ? null : [
+                'title' => trim($siteExample['root']->getUiLabel()) ?: (string)$siteExample['root'],
+                'url' => $siteExample['root']->getCpEditUrl(),
+            ],
+            'canScaffold' => $this->canScaffold(),
             // The card's ≠ badge has to be on the page and in the sidebar
             // too: someone moving between blocks there never sees the cards.
             'contractErrors' => $plugin->getContractInspector()->inspect(
@@ -184,6 +210,58 @@ class ComponentsController extends Controller
             'canToggleStatus' => $this->canScaffold(),
             'enableIframePreview' => $plugin->getSettings()->enableIframePreview,
         ]);
+    }
+
+    /**
+     * Where the blocks found by name live, for the banner over the cards: how
+     * many, and the folder most of them are in.
+     *
+     * `unmarked` is the folder again when no marker file covers it — for the
+     * tip that suggests one — and null when one does.
+     *
+     * @param ComponentDefinition[] $components
+     * @return array{count: int, folder: string|null, unmarked: string|null}
+     */
+    private function foundOnSite(array $components): array
+    {
+        $folders = [];
+        $unmarked = [];
+        $templates = $this->templatesFolder();
+        foreach ($components as $component) {
+            if ($component->foundOnSite) {
+                $folder = rtrim($templates . '/' . ltrim(dirname($component->templatePath), './'), '/');
+                $folders[$folder] = ($folders[$folder] ?? 0) + 1;
+                // The scanner leaves the group empty outside a marker.
+                if ($component->group === null) {
+                    $unmarked[$folder] = true;
+                }
+            }
+        }
+        arsort($folders);
+        $folder = array_key_first($folders);
+
+        return [
+            'count' => array_sum($folders),
+            'folder' => $folder,
+            'unmarked' => $folder !== null && isset($unmarked[$folder]) ? $folder : null,
+        ];
+    }
+
+    /**
+     * The site's templates folder as the project names it: relative to the
+     * project root, the way a command run there needs it — `templates` on
+     * almost every site, whatever CRAFT_TEMPLATES_PATH says on the rest. Never
+     * an absolute path: the control panel does not show the server's layout.
+     */
+    private function templatesFolder(): string
+    {
+        $templates = str_replace('\\', '/', (string)realpath(Craft::$app->getPath()->getSiteTemplatesPath()));
+        $root = str_replace('\\', '/', (string)realpath((string)Craft::getAlias('@root')));
+        if ($templates !== '' && $root !== '' && str_starts_with($templates, $root . '/')) {
+            return substr($templates, strlen($root) + 1);
+        }
+
+        return 'templates';
     }
 
     /**

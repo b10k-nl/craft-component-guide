@@ -3,6 +3,20 @@
 All notable changes to Component Guide are documented here. This project adheres
 to [Semantic Versioning](https://semver.org).
 
+## 1.15.0 - 2026-11-30
+
+### Added
+
+- **Block templates are found right after install.** The guide reads the block types of your Matrix fields and lists the Twig templates named after them — no marker file, no stories needed. When the same names live in two folders (`_blocks/hero.twig` and an adapter `_adapters/hero.twig`), the blocks' folder wins: a template that includes one of its own name is an adapter.
+- **Previews from your pages.** A block without a story is shown with a block of its type from a page you can open, rendered the way the site renders it — through its adapter when it has one. On the index, on the block's page (“Shown with a block from Home”) and, greyed out, in the blocks gallery. Nothing is saved, and the block is not offered to editors until it has a story. Blocks no page holds yet say so.
+- **What to do next, on the index:** a banner names what was found and gives the next steps — a `BLOCKS.md` for the blocks folder, and a prompt to hand `AGENT-SETUP.md` to a coding agent, each with a Copy button.
+
+### Changed
+
+- With nothing found, the empty index starts with the coding-agent prompt, and its code blocks are light instead of dark.
+- Block templates without a story are listed in the sidebar too, and open a page of their own.
+- A block template stays marked as a block when a marker file lists its folder, so adding `BLOCKS.md` keeps its preview.
+
 ## 1.14.1 - 2026-11-25
 
 ### Changed

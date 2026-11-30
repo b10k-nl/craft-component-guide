@@ -36,6 +36,13 @@ class ComponentDefinition
         public array $errors = [],
         /** @var bool False for story-less components discovered via a marker file. */
         public bool $isDocumented = true,
+        /**
+         * True for a story-less block template found because an entry type of
+         * a Matrix field carries its name — no marker file needed. Its preview
+         * comes from a block on the site (see SiteExamples) until it has a
+         * story of its own.
+         */
+        public bool $foundOnSite = false,
     ) {
     }
 

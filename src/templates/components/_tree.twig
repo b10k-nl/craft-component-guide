@@ -5,8 +5,10 @@
     by the index (nothing selected but “All components”) and a component page,
     so moving between components is one click, not a trip back to the index.
 
-    Story-less components are listed on the index itself, for scaffolding; the
-    tree leaves them out unless one is the page you are on.
+    Story-less templates from a marker file are listed on the index itself,
+    for scaffolding; the tree leaves them out unless one is the page you are
+    on. Block templates found by name stay in: right after install they are
+    the whole library, and a sidebar with nothing in it reads as broken.
 
     The filters above it are the same on both pages and kept for the browser
     tab (see component-guide.js): narrow the library to a few blocks, open one,
@@ -167,7 +169,7 @@
         </li>
         <li class="cg-tree__none light" data-cg-tree-none hidden>{{ "No components match the filters."|t('component-guide') }}</li>
         {% for group, items in grouped %}
-            {% set visible = items|filter(c => c.isDocumented or (current and c.id == current.id)) %}
+            {% set visible = items|filter(c => c.isDocumented or c.foundOnSite or (current and c.id == current.id)) %}
             {% if visible is not empty %}
                 <li class="heading" data-cg-tree-group>
                     <span>{{ group }}</span>

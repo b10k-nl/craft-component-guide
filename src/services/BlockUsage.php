@@ -191,7 +191,7 @@ class BlockUsage extends Component
      * @param list<int> $ids
      * @return array<int, ElementInterface>
      */
-    private function owners(array $ids): array
+    public function owners(array $ids): array
     {
         $found = [];
         foreach (Craft::$app->getElements()->getElementTypesByIds($ids) as $type) {

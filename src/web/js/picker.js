@@ -1112,9 +1112,41 @@
         document.body.classList.toggle('cg-overlay-open', openOverlays.length > overlaysUnderPanel);
     };
 
+    // Craft 6 Live Preview: the editor pane is on the right, where the panel
+    // docks — so the panel would cover the very fields it fills in. While a
+    // Live Preview editor pane is open, the panel docks beside it instead,
+    // over the preview's edge, and follows the pane when it is resized. With
+    // too little room to its left it stays where it was.
+    var dockBesideEditorPane = function (panel) {
+        var pane = Array.prototype.filter.call(
+            document.querySelectorAll('.lp-editor-pane'),
+            function (el) { return el.getBoundingClientRect().width > 0; }
+        )[0];
+        if (!pane) { return null; }
+
+        var place = function () {
+            var r = pane.getBoundingClientRect();
+            var beside = pane.isConnected && r.width > 0 && r.left >= 320;
+            panel.classList.toggle('cg-picker-panel--beside', beside);
+            panel.style.right = beside ? (window.innerWidth - r.left) + 'px' : '';
+            panel.style.top = beside ? r.top + 'px' : '';
+            panel.style.bottom = beside ? Math.max(0, window.innerHeight - r.bottom) + 'px' : '';
+        };
+        place();
+
+        var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+        if (ro) { ro.observe(pane); }
+        window.addEventListener('resize', place);
+        return function () {
+            if (ro) { ro.disconnect(); }
+            window.removeEventListener('resize', place);
+        };
+    };
+
     var closePanel = function () {
         stopVariantPick();
         if (activePanel) {
+            if (activePanel.undock) { activePanel.undock(); }
             activePanel.el.remove();
             document.removeEventListener('keydown', activePanel.onKey, true);
             activePanel = null;
@@ -1982,10 +2014,11 @@
         // Appended last, so at the same z-index it stacks above the overlays
         // already open (a slideout the field lives in); later ones go above it.
         document.body.appendChild(panel);
+        var undock = dockBesideEditorPane(panel);
         overlaysUnderPanel = openOverlays.length;
         flagOverlays();
         search.focus();
-        activePanel = { el: panel, onKey: onKey, source: source, key: key };
+        activePanel = { el: panel, onKey: onKey, source: source, key: key, undock: undock };
 
         // Scale thumbnails once cards have a layout size.
         requestAnimationFrame(function () {
@@ -2243,9 +2276,33 @@
     // a small <craft-button> placed before the close button. Vue may redraw
     // the header, so the button itself is the flag, and it proxies the click
     // to the field's own gallery button, as on Craft 5.
+    // The header ends with the close button (or, in a standalone preview,
+    // the Edit link); the shortcut belongs right before it. Vue may re-create
+    // that last element after we've placed ours (it did in 6.0.0-beta.3), and
+    // a re-created element lands after our button. So the position is checked
+    // on every scan, not only when the button is added.
+    // The close button comes with a <craft-tooltip> after it (Craft's
+    // PreviewCloseButton renders both), so tooltips are skipped when looking
+    // for the last control.
+    var placeHeaderButton = function (header, btn) {
+        var last = null;
+        for (var el = header.lastElementChild; el; el = el.previousElementSibling) {
+            if (el === btn || el.localName === 'craft-tooltip') { continue; }
+            last = el;
+            break;
+        }
+        if (!last || last.matches('.lp-editor-pane__heading, .lp-editor__status')) {
+            if (header.lastElementChild !== btn) { header.appendChild(btn); }
+            return;
+        }
+        if (btn.nextElementSibling !== last) { header.insertBefore(btn, last); }
+    };
+
     var enhanceVuePreviewHeader = function (pane) {
         var header = pane.querySelector('header.lp-pane-header');
-        if (!header || header.querySelector('.cg-picker-open--header')) { return; }
+        if (!header) { return; }
+        var existing = header.querySelector('.cg-picker-open--header');
+        if (existing) { placeHeaderButton(header, existing); return; }
         if (!pane.querySelector('.cg-picker-open--craft6')) { return; }
 
         var btn = document.createElement('craft-button');
@@ -2260,12 +2317,7 @@
             if (live) { live.click(); }
         });
 
-        var close = header.lastElementChild;
-        if (close && close.tagName === 'CRAFT-BUTTON') {
-            header.insertBefore(btn, close);
-        } else {
-            header.appendChild(btn);
-        }
+        placeHeaderButton(header, btn);
     };
 
     // --- Overlay stacking -------------------------------------------------

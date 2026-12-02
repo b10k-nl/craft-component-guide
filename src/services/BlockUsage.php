@@ -6,6 +6,7 @@ use b10k\componentguide\helpers\BlockOwners;
 use b10k\componentguide\models\ComponentDefinition;
 use b10k\componentguide\Plugin;
 use Craft;
+use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Element\Element;
 use CraftCms\Cms\Element\Contracts\ElementInterface;
 use CraftCms\Cms\Entry\Elements\Entry;
@@ -142,7 +143,7 @@ class BlockUsage extends Component
         // section permissions.
         $user = Craft::$app->getUser()->getIdentity();
         $elements = Craft::$app->getElements();
-        $multiSite = Craft::$app->getIsMultiSite();
+        $multiSite = Sites::isMultiSite();
         $pages = [];
         foreach ($roots as ['root' => $root, 'count' => $count, 'disabled' => $disabled]) {
             if (!$root instanceof ElementInterface || $user === null || !$elements->canView($root, $user)) {

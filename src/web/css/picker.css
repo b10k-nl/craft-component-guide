@@ -440,3 +440,9 @@ body.cg-variant-picking [data-matrix-field] [data-matrix-block]:hover {
     outline-offset: 2px;
     border-radius: var(--c-radius-md, 6px);
 }
+
+/* Live Preview: docked beside the editor pane (picker.js sets right, top and
+   bottom from the pane), over the preview's edge rather than the fields. */
+.cg-picker-panel--beside {
+    border-right: 1px solid var(--c-color-neutral-border-quiet, #e4e8ec);
+}

@@ -9,6 +9,10 @@ use b10k\componentguide\Plugin;
 use b10k\componentguide\preview\StandIns;
 use b10k\componentguide\preview\StoryEntryBuilder;
 use Craft;
+use CraftCms\Cms\View\TemplateMode;
+use CraftCms\Cms\View\TemplateEngine;
+use CraftCms\Cms\Support\Facades\Template;
+use CraftCms\Cms\Cms;
 use craft\helpers\UrlHelper;
 use craft\web\View;
 use yii\base\Component;
@@ -50,7 +54,7 @@ class PreviewRenderer extends Component
 
             // renderTemplate scopes the template to exactly these variables
             // (plus globals) — story args never inherit CP template state.
-            $html = $view->renderTemplate($component->templatePath, $args, View::TEMPLATE_MODE_SITE);
+            $html = Template::renderTemplate($component->templatePath, $args, TemplateMode::Site, renderer: TemplateEngine::Twig);
             return RenderResult::success($html, $standIns?->all() ?? []);
         } catch (\Throwable $e) {
             Craft::error(
@@ -58,13 +62,13 @@ class PreviewRenderer extends Component
                 'component-guide',
             );
 
-            $general = Craft::$app->getConfig()->getGeneral();
+            $general = Cms::config();
             // The message alone is what a developer needs 99% of the time and
             // is safe wherever project files may be edited; the stack trace
             // stays behind devMode. Showing nothing at all just turns a typo
             // into a mystery.
             $details = null;
-            if ($general->devMode) {
+            if (app()->hasDebugModeEnabled()) {
                 $details = $e->getMessage() . "\n\n" . $e->getTraceAsString();
             } elseif ($general->allowAdminChanges) {
                 $details = $e->getMessage();
@@ -126,17 +130,17 @@ class PreviewRenderer extends Component
     {
         $settings = Plugin::getInstance()->getSettings();
 
-        return Craft::$app->getView()->renderTemplate('component-guide/preview/document', [
+        return Template::renderTemplate('component-guide/preview/document', [
             'result' => $result,
             'story' => $story,
             'component' => $component,
             'previewCss' => $settings->previewCss,
             'previewJs' => $settings->previewJs,
             'previewHead' => $this->renderPreviewHead($settings->previewTemplate),
-            'devMode' => Craft::$app->getConfig()->getGeneral()->devMode,
+            'devMode' => app()->hasDebugModeEnabled(),
             'parentOrigin' => $this->cpOrigin(),
             'forGallery' => $forGallery,
-        ], View::TEMPLATE_MODE_CP);
+        ], TemplateMode::Cp, renderer: TemplateEngine::Twig);
     }
 
     /**
@@ -221,7 +225,7 @@ class PreviewRenderer extends Component
             $settings->previewCss,
             $settings->previewJs,
             $settings->previewTemplate,
-            Plugin::getInstance()->getVersion(),
+            Plugin::getInstance()->version,
         ])), 0, 12);
     }
 
@@ -240,7 +244,7 @@ class PreviewRenderer extends Component
                 Craft::warning("Component Guide preview template “{$template}” not found.", 'component-guide');
                 return '';
             }
-            return $view->renderTemplate($template, [], View::TEMPLATE_MODE_SITE);
+            return Template::renderTemplate($template, [], TemplateMode::Site, renderer: TemplateEngine::Twig);
         } catch (\Throwable $e) {
             Craft::error('Component Guide preview template failed: ' . $e->getMessage(), 'component-guide');
             return '';

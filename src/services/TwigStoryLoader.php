@@ -4,8 +4,8 @@ namespace b10k\componentguide\services;
 
 use b10k\componentguide\models\ScanError;
 use b10k\componentguide\models\StoryCollector;
-use Craft;
-use craft\web\View;
+use CraftCms\Cms\Support\Facades\Template;
+use CraftCms\Cms\View\TemplateMode;
 use yii\base\Component;
 
 /**
@@ -58,11 +58,9 @@ class TwigStoryLoader extends Component
         // same template body — this is what lets story files be pure data.
         $source .= "\n{% do " . self::COLLECTOR_VAR . ".collect(meta ?? null, stories ?? null) %}";
 
-        $view = Craft::$app->getView();
-
         try {
             // Rendered for side effects only — the collector gathers the stories.
-            $view->renderString($source, [self::COLLECTOR_VAR => $collector], View::TEMPLATE_MODE_SITE);
+            Template::renderTwigString($source, [self::COLLECTOR_VAR => $collector], TemplateMode::Site);
         } catch (\Throwable $e) {
             return ['meta' => [], 'stories' => [], 'errors' => [
                 new ScanError(

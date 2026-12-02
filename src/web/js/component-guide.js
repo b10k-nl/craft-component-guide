@@ -13,6 +13,17 @@
     // `signal` and goes when it does, so nothing ends up attached twice. On
     // Craft 5 the marker is in the page from the start, and the script runs
     // once, as before.
+    // Since Craft 6.0.0-beta.3 a <craft-button-group> keeps its buttons'
+    // `active` state in line with its own `value`, and clears `active` on a
+    // button that has no `value`. So each button in a group carries a `value`,
+    // and selecting one sets the group's value as well as the button's state.
+    var selectInGroup = function (btn) {
+        var group = btn && btn.closest('craft-button-group');
+        if (group && btn.hasAttribute('value')) {
+            group.value = btn.getAttribute('value');
+        }
+    };
+
     var boot = function (signal) {
 
         // --- Index: client-side search and filters ---
@@ -95,6 +106,7 @@
                     }
                     Array.prototype.forEach.call(sizeControl.querySelectorAll('[data-size]'), function (btn) {
                         var on = btn.getAttribute('data-size') === size;
+                        if (on) { selectInGroup(btn); }
                         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
                         // <craft-button> shows its pressed state from `active`.
                         btn.toggleAttribute('active', on);
@@ -559,12 +571,13 @@
             var refreshBtn = document.querySelector('[data-cg-refresh]');
             var widthLabel = document.querySelector('[data-cg-width]');
 
-            // Portrait mask dimensions for phone/tablet match Craft's own presets;
-            // desktop simulates a full-HD monitor (scaled to fit, no bezel).
+            // Phone and tablet are Craft 6's own Live Preview presets (portrait
+            // viewport, bezel and corner radius, in device px); desktop simulates
+            // a full-HD monitor (scaled to fit, no bezel).
             var DEVICES = {
-                desktop: { width: 1920, height: 1080 },
-                phone:  { width: 375, height: 753 },
-                tablet: { width: 768, height: 1110 }
+                desktop: { width: 1920, height: 1080, bezel: 0, radius: 0 },
+                phone:  { width: 402, height: 874, bezel: 15, radius: 77 },
+                tablet: { width: 834, height: 1210, bezel: 44, radius: 62 }
             };
             var NAMED = {
                 mobile: 'phone', phone: 'phone',
@@ -575,7 +588,6 @@
             var currentDevice = 'desktop';
             var orientation = 'portrait';
             var container = null; // .cg-device-preview-container (holds the iframe)
-            var mask = null;      // .cg-device-mask (SVG bezel)
             var iframe = null;
 
             // A 300px strip shouldn't sit at the top of a 1080px white screen. The
@@ -602,62 +614,49 @@
             // Port of Craft's updateDevicePreview(): fit the device into the stage with
             // a single scale, size the holder to device px, and scale it into place.
             // Desktop goes through the same path (a 1920×1080 "monitor"), just with no
-            // bezel mask and no notch offset.
+            // bezel.
             var layout = function () {
                 stage.classList.toggle('is-desktop', currentDevice === 'desktop');
                 stage.classList.toggle('is-phone', currentDevice === 'phone');
                 stage.classList.toggle('is-tablet', currentDevice === 'tablet');
 
                 var d = DEVICES[currentDevice];
-                var hasMask = currentDevice !== 'desktop';
+                var b = d.bezel;
                 var availH = FRAME_H - 32;
                 var availW = stage.clientWidth - 32;
 
-                var t = 1, e = 1;
-                if (orientation === 'landscape') {
-                    if (availW < d.height) { t = availW / d.height; }
-                    if (availH < d.width)  { e = availH / d.width; }
-                } else {
-                    if (availH < d.height) { t = availH / d.height; }
-                    if (availW < d.width)  { e = availW / d.width; }
-                }
-                var n = Math.min(t, e);
+                // The screen holder is the device: its content box is the viewport
+                // (swapped for landscape, so the page inside sees a landscape
+                // viewport and stays upright), and phone and tablet get Craft's
+                // bezel as a border, with the same rounded corners. One scale fits
+                // the whole device, bezel included, into the stage.
+                var vw = orientation === 'landscape' ? d.height : d.width;
+                var vh = orientation === 'landscape' ? d.width : d.height;
+                var fw = vw + 2 * b;
+                var fh = vh + 2 * b;
+                var n = Math.min(1, availW / fw, availH / fh);
                 var o = -100 / n / 2; // pre-scale translate to re-center after scale()
-                var rot = orientation === 'landscape' ? '-90deg' : '0deg';
 
                 // Top-anchor: the translate() math centres the device on its anchor
                 // point, so put that anchor at 16px + half the scaled visual height —
                 // the device then hugs the top of the stage instead of floating mid-air.
-                var visualH = n * (orientation === 'landscape' ? d.width : d.height);
+                var visualH = n * fh;
                 var centerY = 16 + visualH / 2;
-
-                // The 12px offset re-centres the screen inside the bezel (top chrome
-                // is 31px, bottom 55px) — desktop has no bezel, so no offset.
-                var off = hasMask ? 12 * n : 0;
 
                 // Cropped to a short component: the screen starts at the stage's top
                 // edge and ends at its bottom one, so the component reads as a slice
                 // of a page rather than the section that opens it.
                 if (contentH !== null) {
-                    centerY -= 16 - (orientation === 'landscape' ? 0 : off);
+                    centerY -= 16 + n * b;
                 }
 
-                // Mask always uses portrait dims; landscape is achieved by rotating it.
-                if (hasMask) {
-                    mask.style.top = centerY + 'px';
-                    mask.style.width = d.width + 'px';
-                    mask.style.height = d.height + 'px';
-                    mask.style.transform = 'scale(' + n + ') translate(' + o + '%, ' + o + '%) rotate(' + rot + ')';
-                }
-
-                // The screen holder swaps its dims for landscape (so the iframe's own
-                // viewport is landscape) but is NOT rotated — content stays upright.
+                container.classList.toggle('is-framed', b > 0);
+                container.style.setProperty('--cg-bezel', b + 'px');
+                container.style.setProperty('--cg-radius', d.radius + 'px');
                 container.style.top = centerY + 'px';
-                container.style.width = (orientation === 'landscape' ? d.height : d.width) + 'px';
-                container.style.height = (orientation === 'landscape' ? d.width : d.height) + 'px';
+                container.style.width = vw + 'px';
+                container.style.height = vh + 'px';
                 container.style.transform = 'scale(' + n + ') translate(' + o + '%, ' + o + '%)';
-                container.style.marginTop = orientation === 'landscape' ? '0' : ('-' + off + 'px');
-                container.style.marginLeft = orientation === 'landscape' ? ('-' + off + 'px') : '0';
 
                 // Exactly the component's height when cropped. Otherwise the whole
                 // device plus 16px above and below — a landscape phone or a monitor
@@ -693,9 +692,6 @@
             var build = function () {
                 frame.classList.remove('is-loaded');
 
-                mask = document.createElement('div');
-                mask.className = 'cg-device-mask';
-
                 container = document.createElement('div');
                 container.className = 'cg-device-preview-container';
 
@@ -710,7 +706,7 @@
 
                 // Attach to the DOM first, THEN set src — setting src on a detached
                 // iframe lets Chrome "load" about:blank before insertion.
-                stage.replaceChildren(mask, container);
+                stage.replaceChildren(container);
                 iframe.src = src;
                 layout();
             };
@@ -726,11 +722,18 @@
             var selectDevice = function (device, btn) {
                 currentDevice = DEVICES[device] ? device : 'desktop';
                 orientation = 'portrait';
+                selectInGroup(btn);
                 devButtons.forEach(function (b) {
                     b.classList.toggle('is-active', b === btn);
+                    b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
                     b.toggleAttribute('active', b === btn); // <craft-button> pressed state
                 });
-                if (rotateBtn) { rotateBtn.hidden = currentDevice === 'desktop'; }
+                if (rotateBtn) {
+                    // As in Craft's Live Preview: kept in place, so the bar doesn't
+                    // shift, and switched off on desktop.
+                    rotateBtn.classList.toggle('is-invisible', currentDevice === 'desktop');
+                    rotateBtn.toggleAttribute('disabled', currentDevice === 'desktop');
+                }
                 layout();
                 fitDevice();
             };

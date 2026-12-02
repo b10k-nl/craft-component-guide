@@ -10,6 +10,7 @@ use b10k\componentguide\models\ComponentDefinition;
 use b10k\componentguide\models\StoryDefinition;
 use b10k\componentguide\Plugin;
 use Craft;
+use CraftCms\Cms\Cms;
 use InvalidArgumentException;
 use craft\web\Controller;
 use yii\web\BadRequestHttpException;
@@ -372,7 +373,7 @@ class ComponentsController extends Controller
 
         // Craft's own signal for “this environment may change project files”:
         // true on local and staging by convention, false on production.
-        if (!\Craft::$app->getConfig()->getGeneral()->allowAdminChanges) {
+        if (!Cms::config()->allowAdminChanges) {
             return 'admin-changes';
         }
 

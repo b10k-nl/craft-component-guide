@@ -3,6 +3,19 @@
 All notable changes to Component Guide are documented here. This project adheres
 to [Semantic Versioning](https://semver.org).
 
+## 6.0.0-beta.3 - 2026-12-02
+
+### Changed
+- The component preview's toolbar and device frames now match Craft 6's Live Preview: the same device buttons, icon-only Rotate, Refresh and Open in new tab buttons with tooltips, Craft's phone (402×874) and tablet (834×1210) sizes, and its dark rounded bezel instead of the drawn phone and tablet outlines.
+- Uses Craft 6 APIs instead of the Yii2 adapter's deprecated ones: `Template::renderTwigString()` and `Template::renderTemplate()` for previews and story files, Craft's `language` and `devMode` Twig globals, `Cms::config()` for general config, `Sites::isMultiSite()`, and the plugin's `$version` property. Found with the Yii2 Loose Ends utility, which lists path-repo plugins since Craft 6.0.0-beta.3.
+
+### Fixed
+- In Live Preview on Craft 6, the blocks gallery covered the editor pane and the fields of the block it had just added. It now opens beside the pane, over the edge of the preview, and follows the pane when it is resized.
+- In Live Preview on Craft 6.0.0-beta.3, the Blocks gallery button sat after the close button instead of before it.
+- On Craft 6, the middle one of the desktop, tablet and phone buttons (and of the card size buttons) was hard to click: each small button's 44px hit area covered its neighbours.
+- On Craft 6.0.0-beta.3, the desktop, tablet and phone buttons and the card size buttons didn't show which one was selected: the button group now gets the selected value.
+- On Craft 6, a component that threw while rendering never showed its stack trace, even with `APP_DEBUG=true`: the general config's `devMode` stays `false` on Craft 6. Debug mode is now read from `app()->hasDebugModeEnabled()`.
+
 ## 6.0.0-beta.2 - 2026-11-25
 
 Brings the Craft 6 line level with 1.14.1.

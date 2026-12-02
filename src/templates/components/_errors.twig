@@ -13,7 +13,7 @@
                 {% if error.recommendation %}
                     <div class="cg-error__rec light">{{ error.recommendation }}</div>
                 {% endif %}
-                {% if error.details and currentUser and craft.app.config.general.devMode %}
+                {% if error.details and currentUser and devMode %}
                     <pre class="cg-error__details">{{ error.details }}</pre>
                 {% endif %}
             </div>

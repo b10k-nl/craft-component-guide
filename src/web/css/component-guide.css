@@ -233,6 +233,8 @@
     padding: 8px 12px; background: var(--c-surface-raised, #fff); border-bottom: 1px solid var(--c-color-border-quiet, #cdd8e4);
 }
 .cg-preview__actions { display: flex; align-items: center; gap: 8px; }
+.cg-preview__start { display: flex; align-items: center; gap: 4px; }
+.cg-preview__bar craft-button.is-invisible { visibility: hidden; }
 /* Craft's .btn sets display, which beats the hidden attribute — without this
    Rotate showed on desktop, where it does nothing. */
 .cg-preview__actions [hidden] { display: none; }
@@ -257,26 +259,20 @@
 }
 .cg-device-preview-container iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 
-/* Desktop mode: a scaled 1920×1080 "monitor" — no bezel, just a screen shadow. */
+/* Desktop mode: a scaled 1920×1080 "monitor" — no bezel, just a shadow. */
 .cg-preview__stage.is-desktop .cg-device-preview-container {
-    box-shadow: 0 0 58px rgba(6, 67, 117, .3);
+    box-shadow: var(--c-shadow-lg, 0 10px 30px rgba(0, 0, 0, .15));
 }
 
-/* SVG bezel mask (phone/tablet), drawn behind the screen. Rounded white body +
-   shadow from CSS; the top/bottom SVGs add the notch + home indicator. */
-.cg-device-mask {
-    display: none; position: absolute; inset-inline-start: 50%; z-index: 1;
-    background-color: #fff; background-repeat: no-repeat; background-position: top, bottom;
-    background-size: contain; border-radius: 18px; box-shadow: 0 0 58px rgba(6, 67, 117, .3);
-    transition: transform .2s;
-}
-.cg-preview__stage.is-phone .cg-device-mask,
-.cg-preview__stage.is-tablet .cg-device-mask { display: block; }
-.cg-preview__stage.is-phone .cg-device-mask {
-    background-image: url(../img/preview/chrome-phone-top.svg), url(../img/preview/chrome-phone-bottom.svg);
-}
-.cg-preview__stage.is-tablet .cg-device-mask {
-    background-image: url(../img/preview/chrome-tablet-top.svg), url(../img/preview/chrome-tablet-bottom.svg);
+/* Phone and tablet: Craft 6's Live Preview device — a dark bezel with rounded
+   corners around the viewport (sizes from component-guide.js). The bezel is a
+   border, so the content box stays the device's viewport and the scrolling
+   page is clipped to the inner rounded corners. */
+.cg-device-preview-container.is-framed {
+    border: var(--cg-bezel) solid var(--c-color-neutral-fill-loud, #1f2937);
+    border-radius: var(--cg-radius);
+    background-color: #fff;
+    box-shadow: var(--c-shadow-lg, 0 10px 30px rgba(0, 0, 0, .15));
 }
 
 .cg-preview__loading {
@@ -521,3 +517,18 @@ craft-icon.cg-tab-changed { color: var(--c-color-amber-on-quiet, #8a5a00); }
    white sheet first; the thumb's own surface shows meanwhile. */
 .cg-card__thumb iframe { opacity: 0; transition: opacity .15s; }
 .cg-card__thumb iframe.is-fitted { opacity: 1; }
+
+/* Craft 6 gives every <craft-button> a 44×44px hit area (:host::before,
+   WCAG 2.5.5), centred on the button. Small buttons side by side in a group
+   are narrower than that, so each one's hit area covers its neighbours, and
+   the last button takes the clicks meant for the one in the middle. Inside our
+   groups the hit area is the button itself; the group as a whole is still
+   big enough to aim at. */
+.cg-preview__devices > craft-button::before,
+.cg-card-size craft-button-group > craft-button::before {
+    min-width: 0;
+    min-height: 0;
+}
+
+/* As wide as Craft's own Live Preview device buttons. */
+.cg-preview__devices > craft-button { inline-size: calc(var(--c-size-control-sm, 28px) * 1.25); }

@@ -108,16 +108,27 @@
                 <div class="cg-main">
                     <div class="cg-preview">
                         <div class="cg-preview__bar">
-                            <craft-button-group class="cg-preview__devices" role="group" aria-label="{{ 'Preview device'|t('component-guide') }}">
-                                <craft-button type="button" size="small" icon="desktop" class="cg-dev cg-dev--desktop"  active data-cg-device="desktop" title="{{ 'Desktop'|t('component-guide') }}" aria-label="{{ 'Desktop'|t('component-guide') }}"></craft-button>
-                                <craft-button type="button" size="small" icon="tablet" class="cg-dev cg-dev--tablet" data-cg-device="tablet" title="{{ 'Tablet'|t('component-guide') }}" aria-label="{{ 'Tablet'|t('component-guide') }}"></craft-button>
-                                <craft-button type="button" size="small" icon="mobile" class="cg-dev cg-dev--phone" data-cg-device="phone" title="{{ 'Phone'|t('component-guide') }}" aria-label="{{ 'Phone'|t('component-guide') }}"></craft-button>
+                            <span class="cg-preview__start">
+                            {# Same markup as Craft 6's own Live Preview device buttons: the
+                               group selects by value, each button shows a <craft-icon> with a
+                               label, and the name comes as a tooltip. #}
+                            <craft-button-group class="cg-preview__devices" name="cg-device" value="desktop" aria-label="{{ 'Preview device'|t('component-guide') }}">
+                                <craft-button id="cg-dev-desktop" type="button" size="small" class="cg-dev cg-dev--desktop" active value="desktop" data-cg-device="desktop"><craft-icon name="desktop" label="{{ 'Desktop'|t('component-guide') }}"></craft-icon></craft-button>
+                                <craft-button id="cg-dev-tablet" type="button" size="small" class="cg-dev cg-dev--tablet" value="tablet" data-cg-device="tablet"><craft-icon name="custom-icons/tablet-even" label="{{ 'Tablet'|t('component-guide') }}"></craft-icon></craft-button>
+                                <craft-button id="cg-dev-phone" type="button" size="small" class="cg-dev cg-dev--phone" value="phone" data-cg-device="phone"><craft-icon name="custom-icons/mobile-even" label="{{ 'Phone'|t('component-guide') }}"></craft-icon></craft-button>
                             </craft-button-group>
+                            <craft-tooltip for="cg-dev-desktop">{{ 'Desktop'|t('component-guide') }}</craft-tooltip>
+                            <craft-tooltip for="cg-dev-tablet">{{ 'Tablet'|t('component-guide') }}</craft-tooltip>
+                            <craft-tooltip for="cg-dev-phone">{{ 'Phone'|t('component-guide') }}</craft-tooltip>
+                            <craft-button id="cg-rotate" type="button" size="small" variant="plain" class="is-invisible" disabled data-cg-rotate><craft-icon name="custom-icons/device-rotate" label="{{ 'Rotate'|t('component-guide') }}"></craft-icon></craft-button>
+                            <craft-tooltip for="cg-rotate">{{ 'Rotate'|t('component-guide') }}</craft-tooltip>
+                            </span>
                             <span class="cg-preview__actions">
                                 <span class="cg-preview__width light" data-cg-width></span>
-                                <craft-button type="button" icon="rotate-left" data-cg-rotate hidden>{{ "Rotate"|t('component-guide') }}</craft-button>
-                                <craft-button type="button" icon="arrows-rotate" data-cg-refresh>{{ "Refresh"|t('component-guide') }}</craft-button>
-                                <craft-button icon="share" href="{{ previewUrl }}" target="_blank" rel="noopener" data-cg-open-tab>{{ "Open in new tab"|t('component-guide') }}</craft-button>
+                                <craft-button id="cg-refresh" type="button" size="small" variant="plain" data-cg-refresh><craft-icon name="arrows-rotate" label="{{ 'Refresh'|t('component-guide') }}"></craft-icon></craft-button>
+                                <craft-tooltip for="cg-refresh">{{ 'Refresh'|t('component-guide') }}</craft-tooltip>
+                                <craft-button id="cg-open-tab" size="small" variant="plain" href="{{ previewUrl }}" target="_blank" rel="noopener" data-cg-open-tab><craft-icon name="arrow-up-right-from-square" label="{{ 'Open in new tab'|t('component-guide') }}"></craft-icon></craft-button>
+                                <craft-tooltip for="cg-open-tab">{{ 'Open in new tab'|t('component-guide') }}</craft-tooltip>
                             </span>
                         </div>
 

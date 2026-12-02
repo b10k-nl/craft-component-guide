@@ -27,6 +27,7 @@ use b10k\componentguide\services\ClientReviews;
 use b10k\componentguide\services\UserStories;
 use b10k\componentguide\services\WriteJournal;
 use Craft;
+use CraftCms\Cms\Cms;
 use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
 use craft\events\RegisterUrlRulesEvent;
@@ -677,7 +678,7 @@ class Plugin extends BasePlugin
     {
         $path = self::PREVIEW_PATH . "/$componentId/$storyId";
 
-        return Craft::$app->getConfig()->getGeneral()->headlessMode
+        return Cms::config()->headlessMode
             ? UrlHelper::cpUrl($path, $params)
             : UrlHelper::siteUrl($path, $params);
     }
@@ -692,7 +693,7 @@ class Plugin extends BasePlugin
     {
         $path = self::PREVIEW_PATH . "/mine/$componentId/$userStoryId";
 
-        return Craft::$app->getConfig()->getGeneral()->headlessMode
+        return Cms::config()->headlessMode
             ? UrlHelper::cpUrl($path, $params)
             : UrlHelper::siteUrl($path, $params);
     }
